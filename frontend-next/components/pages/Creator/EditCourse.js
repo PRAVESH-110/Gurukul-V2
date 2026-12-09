@@ -60,17 +60,62 @@ const EditCourse = () => {
     },
   });
 
-  // Update course mutation
+  // Update course mutation with optimistic updates
   const updateMutation = useMutation({
     mutationFn: (data) => courseAPI.updateCourse(courseId, data),
+    onMutate: async (updatedData) => {
+      await queryClient.cancelQueries({ queryKey: ['course', courseId] });
+      await queryClient.cancelQueries({ queryKey: ['creatorCourses'] });
+
+      const previousCourse = queryClient.getQueryData(['course', courseId]);
+      const previousCreatorCourses = queryClient.getQueriesData({ queryKey: ['creatorCourses'] });
+
+      // Optimistically update single course query
+      queryClient.setQueryData(['course', courseId], (old) => {
+        if (!old) return old;
+        const current = old.course || old.data?.course || old;
+        return {
+          ...old,
+          course: { ...current, ...updatedData },
+          data: { ...(old.data || {}), course: { ...current, ...updatedData } },
+        };
+      });
+
+      // Optimistically update creator courses
+      queryClient.setQueriesData({ queryKey: ['creatorCourses'] }, (old) => {
+        if (!old?.data?.data?.data) return old;
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            data: {
+              ...old.data.data,
+              data: old.data.data.data.map((c) =>
+                c._id === courseId ? { ...c, ...updatedData } : c,
+              ),
+            },
+          },
+        };
+      });
+
+      return { previousCourse, previousCreatorCourses };
+    },
+    onError: (error, variables, context) => {
+      if (context?.previousCourse) {
+        queryClient.setQueryData(['course', courseId], context.previousCourse);
+      }
+      if (context?.previousCreatorCourses) {
+        context.previousCreatorCourses.forEach(([key, val]) => queryClient.setQueryData(key, val));
+      }
+      toast.error(error.response?.data?.message || 'Failed to update course');
+    },
     onSuccess: () => {
       toast.success('Course updated successfully!');
-      queryClient.invalidateQueries(['course', courseId]);
-      queryClient.invalidateQueries(['creatorCourses']);
       router.push('/manage-courses');
     },
-    onError: (error) => {
-      toast.error(error.response?.data?.message || 'Failed to update course');
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['course', courseId] });
+      queryClient.invalidateQueries({ queryKey: ['creatorCourses'] });
     },
   });
 

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono, Damion } from 'next/font/google';
+import { Geist, Geist_Mono, Damion, Oswald } from 'next/font/google';
 import './globals.css';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import { AuthProvider } from '@/context/AuthContext';
@@ -20,6 +20,13 @@ const damion = Damion({
   weight: '400',
   variable: '--font-damion',
   subsets: ['latin'],
+});
+
+const oswald = Oswald({
+  variable: '--font-oswald',
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
@@ -45,7 +52,7 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${damion.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${damion.variable} ${oswald.variable} antialiased`}
       >
         <Providers>
           <AuthProvider>

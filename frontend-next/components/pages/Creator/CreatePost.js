@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useParams, useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { communityAPI } from '@/services/api';
 import { toast } from 'react-hot-toast';
 import { FiImage, FiX } from 'react-icons/fi';
@@ -13,6 +13,7 @@ const CreatePost = () => {
   const params = useParams();
   const communityId = params?.id;
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
@@ -93,6 +94,9 @@ const CreatePost = () => {
 
       if (response.data && response.data.success) {
         toast.success('Post created successfully!');
+        queryClient.invalidateQueries({ queryKey: ['communityPosts', targetCommunityId] });
+        queryClient.invalidateQueries({ queryKey: ['community-posts', targetCommunityId] });
+        queryClient.invalidateQueries({ queryKey: ['community', targetCommunityId] });
         router.push(`/communities/${targetCommunityId}`);
       } else {
         throw new Error(response.data?.message || 'Failed to create post');

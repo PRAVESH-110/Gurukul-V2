@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useParams } from 'next/navigation';
 import { communityAPI } from '@/services/api';
 import LoadingSpinner from '@/components/UI/LoadingSpinner';
@@ -12,6 +12,7 @@ const CreateEvent = () => {
   const params = useParams();
   const communityId = params?.id;
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCommunityId, setSelectedCommunityId] = useState(communityId || '');
 
@@ -62,6 +63,9 @@ const CreateEvent = () => {
       const response = await communityAPI.createEvent(targetCommunityId, payload);
       if (response.data && response.data.success) {
         toast.success('Event created successfully!');
+        queryClient.invalidateQueries({ queryKey: ['communityEvents', targetCommunityId] });
+        queryClient.invalidateQueries({ queryKey: ['community-events', targetCommunityId] });
+        queryClient.invalidateQueries({ queryKey: ['community', targetCommunityId] });
         router.push(`/communities/${targetCommunityId}`);
       } else {
         throw new Error(response.data?.message || 'Failed to create event');

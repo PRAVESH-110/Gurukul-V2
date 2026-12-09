@@ -66,6 +66,41 @@ const Settings = () => {
   const updateProfileMutation = useMutation({
     mutationFn: (data) => userAPI.updateUser(userId, data),
 
+    onMutate: async (newData) => {
+      // Cancel any outgoing refetches so they don't overwrite optimistic data
+      await queryClient.cancelQueries({ queryKey: ['userProfile', userId] });
+      await queryClient.cancelQueries({ queryKey: ['user', userId] });
+
+      // Snapshot the previous values
+      const previousProfile = queryClient.getQueryData(['userProfile', userId]);
+      const previousUser = user;
+
+      // Construct the optimistic user object
+      const optimisticUser = {
+        ...(previousProfile?.user || user || {}),
+        firstName: newData.firstName !== undefined ? newData.firstName : user?.firstName,
+        lastName: newData.lastName !== undefined ? newData.lastName : user?.lastName,
+        bio: newData.bio !== undefined ? newData.bio : user?.bio,
+        location: newData.location !== undefined ? newData.location : user?.location,
+        notifications: newData.notifications || user?.notifications,
+        privacy: newData.privacy || user?.privacy,
+      };
+
+      // Optimistically update query cache
+      queryClient.setQueryData(['userProfile', userId], (oldData) => ({
+        ...(oldData || {}),
+        success: true,
+        user: optimisticUser,
+      }));
+
+      // Optimistically update AuthContext so Header/Navbar/Sidebar immediately reflects changes
+      if (updateUser) {
+        updateUser(optimisticUser);
+      }
+
+      return { previousProfile, previousUser };
+    },
+
     onSuccess: (response) => {
       toast.success('Settings updated successfully');
 
@@ -74,32 +109,36 @@ const Settings = () => {
       const updatedUser = responseData?.user;
 
       if (updatedUser) {
-        // Update query cache directly
-        queryClient.setQueryData(['userProfile', userId], (oldData) => {
-          if (oldData) {
-            return {
-              ...oldData,
-              user: { ...updatedUser },
-            };
-          }
-          return {
-            success: true,
-            user: { ...updatedUser },
-          };
-        });
+        // Update query cache directly with verified server data
+        queryClient.setQueryData(['userProfile', userId], (oldData) => ({
+          ...(oldData || {}),
+          success: true,
+          user: { ...updatedUser },
+        }));
 
         // Update auth context
-        updateUser(updatedUser);
-      } else {
-        // Invalidate fallback
-        queryClient.invalidateQueries(['userProfile', userId]);
+        if (updateUser) {
+          updateUser(updatedUser);
+        }
       }
 
       router.push('/profile');
     },
 
-    onError: () => {
-      toast.error('Failed to update settings');
+    onError: (err, newData, context) => {
+      // Rollback to previous state on error
+      if (context?.previousProfile) {
+        queryClient.setQueryData(['userProfile', userId], context.previousProfile);
+      }
+      if (context?.previousUser && updateUser) {
+        updateUser(context.previousUser);
+      }
+      toast.error(err?.response?.data?.message || 'Failed to update settings');
+    },
+
+    onSettled: () => {
+      // Invalidate query to ensure fresh fetch from database on next load
+      queryClient.invalidateQueries({ queryKey: ['userProfile', userId] });
     },
   });
 

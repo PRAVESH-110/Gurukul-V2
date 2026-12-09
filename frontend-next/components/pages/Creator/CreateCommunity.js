@@ -3,13 +3,17 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { communityAPI } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
 import { Users, Upload, Globe, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const CreateCommunity = () => {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
   const [banner, setBanner] = useState(null);
   const [bannerPreview, setBannerPreview] = useState(null);
   const [avatar, setAvatar] = useState(null);
@@ -46,61 +50,237 @@ const CreateCommunity = () => {
     }
   };
 
-  const onSubmit = async (data) => {
-    setIsSubmitting(true);
-    try {
-      // Create form data for file upload
-      const formData = new FormData();
+  const createCommunityMutation = useMutation({
+    mutationFn: async (formData) => {
+      const response = await communityAPI.createCommunity(formData);
+      return response.data;
+    },
+    onMutate: async (submittedInfo) => {
+      // 1. Cancel outgoing queries
+      await queryClient.cancelQueries({ queryKey: ['creatorCommunities'] });
+      await queryClient.cancelQueries({ queryKey: ['communities'] });
+      await queryClient.cancelQueries({ queryKey: ['myCommunities'] });
 
-      // Map form fields to backend expected format
-      const communityData = {
-        name: data.name,
-        description: data.description,
-        type: data.privacy, // Map privacy to type
-        tags: data.tags ? data.tags.split(',').map((tag) => tag.trim()) : [],
+      // 2. Snapshot previous query data
+      const previousCreatorCommunities = queryClient.getQueriesData({
+        queryKey: ['creatorCommunities'],
+      });
+      const previousCommunities = queryClient.getQueriesData({ queryKey: ['communities'] });
+      const previousMyCommunities = queryClient.getQueriesData({ queryKey: ['myCommunities'] });
+
+      // 3. Construct optimistic community
+      const tempId = `temp-${Date.now()}`;
+      const optimisticCommunity = {
+        _id: tempId,
+        name: submittedInfo.name,
+        description: submittedInfo.description,
+        category: submittedInfo.category,
+        type: submittedInfo.type || 'public',
+        isPrivate: submittedInfo.type === 'private',
+        banner: submittedInfo.bannerPreview || '/assets/data_science_banner.png',
+        avatar: submittedInfo.avatarPreview || '/logo.png',
+        creator: user
+          ? {
+              _id: user._id || user.id,
+              firstName: user.firstName,
+              lastName: user.lastName,
+              name:
+                `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.name || 'Creator',
+              email: user.email,
+              avatar: user.avatar,
+            }
+          : null,
+        membersCount: 1,
+        postsCount: 0,
+        status: 'active',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
 
-      // Add all fields to form data
-      Object.entries(communityData).forEach(([key, value]) => {
-        if (Array.isArray(value)) {
-          formData.append(key, JSON.stringify(value));
-        } else if (value !== undefined && value !== null) {
-          formData.append(key, value);
+      // 4. Optimistically update creatorCommunities cache
+      queryClient.setQueriesData({ queryKey: ['creatorCommunities'] }, (old) => {
+        if (!old) return old;
+        if (old?.data?.data?.data && Array.isArray(old.data.data.data)) {
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: {
+                ...old.data.data,
+                data: [optimisticCommunity, ...old.data.data.data],
+                stats: {
+                  ...old.data.data.stats,
+                  totalCommunities: (old.data.data.stats?.totalCommunities || 0) + 1,
+                },
+              },
+            },
+          };
         }
+        return old;
       });
 
-      // Add banner file if exists
-      if (banner) {
-        formData.append('banner', banner);
+      // 5. Optimistically update public communities list cache
+      queryClient.setQueriesData({ queryKey: ['communities'] }, (old) => {
+        if (!old) return old;
+        if (old?.data?.communities && Array.isArray(old.data.communities)) {
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              communities: [optimisticCommunity, ...old.data.communities],
+              total: (old.data.total || 0) + 1,
+            },
+          };
+        }
+        if (old?.data?.data?.data && Array.isArray(old.data.data.data)) {
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: {
+                ...old.data.data,
+                data: [optimisticCommunity, ...old.data.data.data],
+              },
+            },
+          };
+        }
+        return old;
+      });
+
+      // 6. Optimistically update myCommunities cache
+      queryClient.setQueriesData({ queryKey: ['myCommunities'] }, (old) => {
+        if (!old) return old;
+        if (old?.data?.data?.data && Array.isArray(old.data.data.data)) {
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: {
+                ...old.data.data,
+                data: [optimisticCommunity, ...old.data.data.data],
+              },
+            },
+          };
+        }
+        return old;
+      });
+
+      // Set individual community query cache
+      queryClient.setQueryData(['community', tempId], {
+        success: true,
+        community: optimisticCommunity,
+        data: { community: optimisticCommunity },
+      });
+
+      return { previousCreatorCommunities, previousCommunities, previousMyCommunities, tempId };
+    },
+    onError: (err, variables, context) => {
+      // Rollback to snapshots
+      if (context?.previousCreatorCommunities) {
+        context.previousCreatorCommunities.forEach(([key, val]) =>
+          queryClient.setQueryData(key, val),
+        );
+      }
+      if (context?.previousCommunities) {
+        context.previousCommunities.forEach(([key, val]) => queryClient.setQueryData(key, val));
+      }
+      if (context?.previousMyCommunities) {
+        context.previousMyCommunities.forEach(([key, val]) => queryClient.setQueryData(key, val));
       }
 
-      // Add community avatar/picture file if exists
-      if (avatar) {
-        formData.append('avatar', avatar);
-      }
-
-      // Log the form data for debugging
-      console.log('Submitting community data:', communityData);
-
-      const response = await communityAPI.createCommunity(formData);
-
-      if (response.data && response.data.success) {
-        toast.success('Community created successfully!');
-        router.push(`/communities/${response.data.community._id}`);
-      } else {
-        throw new Error(response.data?.message || 'Failed to create community');
-      }
-    } catch (error) {
-      console.error('Error creating community:', error);
+      console.error('Error creating community:', err);
       const errorMessage =
-        error.response?.data?.message ||
-        error.response?.data?.errors?.[0]?.msg ||
-        error.message ||
+        err.response?.data?.message ||
+        err.response?.data?.errors?.[0]?.msg ||
+        err.message ||
         'Failed to create community';
       toast.error(errorMessage);
-    } finally {
-      setIsSubmitting(false);
+    },
+    onSuccess: (data, variables, context) => {
+      const realComm = data?.community || data?.data?.community || data?.data;
+      const realCommId = realComm?._id || data?.community?._id;
+
+      if (realComm && realCommId) {
+        queryClient.setQueryData(['community', realCommId], {
+          success: true,
+          community: realComm,
+          data: { community: realComm },
+        });
+
+        // Replace temp community in creatorCommunities
+        queryClient.setQueriesData({ queryKey: ['creatorCommunities'] }, (old) => {
+          if (!old?.data?.data?.data) return old;
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: {
+                ...old.data.data,
+                data: old.data.data.data.map((c) => (c._id === context?.tempId ? realComm : c)),
+              },
+            },
+          };
+        });
+
+        // Replace temp in communities
+        queryClient.setQueriesData({ queryKey: ['communities'] }, (old) => {
+          if (!old?.data?.communities) return old;
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              communities: old.data.communities.map((c) =>
+                c._id === context?.tempId ? realComm : c,
+              ),
+            },
+          };
+        });
+
+        toast.success('Community created successfully!');
+        router.push(`/communities/${realCommId}`);
+      } else {
+        toast.success('Community created successfully!');
+        router.push('/creator/communities');
+      }
+    },
+    onSettled: () => {
+      // Background revalidation to sync with MongoDB
+      queryClient.invalidateQueries({ queryKey: ['creatorCommunities'] });
+      queryClient.invalidateQueries({ queryKey: ['communities'] });
+      queryClient.invalidateQueries({ queryKey: ['myCommunities'] });
+    },
+  });
+
+  const onSubmit = async (data) => {
+    // Create form data for file upload
+    const formData = new FormData();
+
+    // Map form fields to backend expected format
+    const communityData = {
+      name: data.name,
+      description: data.description,
+      type: data.privacy,
+      category: data.category,
+      tags: data.tags ? data.tags.split(',').map((tag) => tag.trim()) : [],
+    };
+
+    Object.entries(communityData).forEach(([key, value]) => {
+      if (Array.isArray(value)) {
+        formData.append(key, JSON.stringify(value));
+      } else if (value !== undefined && value !== null) {
+        formData.append(key, value);
+      }
+    });
+
+    if (banner) {
+      formData.append('banner', banner);
     }
+
+    if (avatar) {
+      formData.append('avatar', avatar);
+    }
+
+    createCommunityMutation.mutate(formData);
   };
 
   const categories = [
@@ -386,8 +566,12 @@ const CreateCommunity = () => {
           >
             Cancel
           </button>
-          <button type="submit" disabled={isSubmitting} className="btn-primary">
-            {isSubmitting ? 'Creating...' : 'Create Community'}
+          <button
+            type="submit"
+            disabled={createCommunityMutation.isPending}
+            className="btn-primary"
+          >
+            {createCommunityMutation.isPending ? 'Creating...' : 'Create Community'}
           </button>
         </div>
       </form>

@@ -1,59 +1,37 @@
 'use client';
 
 import React from 'react';
-import toast, { Toaster as HotToaster } from 'react-hot-toast';
-import {
-  CheckCircle as CheckCircle2,
-  AlertCircle,
-  AlertTriangle,
-  InfoCircle as Info,
-  XClose as X,
-  Loading01 as Loader2,
-} from '@untitledui/icons';
+import toast, { Toaster as HotToaster, ToastBar } from 'react-hot-toast';
 
 /**
- * Toast variant styles & default icons
+ * Toast variant styles matching clean 3D block-shadow cards
  */
-const TOAST_VARIANTS = {
+export const TOAST_VARIANTS = {
   success: {
-    bg: 'bg-emerald-50 dark:bg-emerald-950/80',
-    border: 'border-emerald-200 dark:border-emerald-800',
-    text: 'text-emerald-900 dark:text-emerald-100',
-    iconColor: 'text-emerald-600 dark:text-emerald-400',
-    Icon: CheckCircle2,
+    bg: '#0e754d', // Solid deep forest green
+    shadow: '0 5px 0 #094e33, 0 8px 16px rgba(0, 0, 0, 0.18)',
   },
   error: {
-    bg: 'bg-rose-50 dark:bg-rose-950/80',
-    border: 'border-rose-200 dark:border-rose-800',
-    text: 'text-rose-900 dark:text-rose-100',
-    iconColor: 'text-rose-600 dark:text-rose-400',
-    Icon: AlertCircle,
+    bg: '#c01737', // Solid ruby crimson
+    shadow: '0 5px 0 #830e24, 0 8px 16px rgba(0, 0, 0, 0.18)',
   },
   warning: {
-    bg: 'bg-amber-50 dark:bg-amber-950/80',
-    border: 'border-amber-200 dark:border-amber-800',
-    text: 'text-amber-900 dark:text-amber-100',
-    iconColor: 'text-amber-600 dark:text-amber-400',
-    Icon: AlertTriangle,
+    bg: '#945305', // Solid amber / mustard brown
+    shadow: '0 5px 0 #683802, 0 8px 16px rgba(0, 0, 0, 0.18)',
   },
   info: {
-    bg: 'bg-blue-50 dark:bg-blue-950/80',
-    border: 'border-blue-200 dark:border-blue-800',
-    text: 'text-blue-900 dark:text-blue-100',
-    iconColor: 'text-blue-600 dark:text-blue-400',
-    Icon: Info,
+    bg: '#0263c7', // Solid vibrant royal blue
+    shadow: '0 5px 0 #014788, 0 8px 16px rgba(0, 0, 0, 0.18)',
   },
   loading: {
-    bg: 'bg-slate-50 dark:bg-slate-900',
-    border: 'border-slate-200 dark:border-slate-800',
-    text: 'text-slate-900 dark:text-slate-100',
-    iconColor: 'text-primary-600 animate-spin',
-    Icon: Loader2,
+    bg: '#1e293b',
+    shadow: '0 5px 0 #0f172a, 0 8px 16px rgba(0, 0, 0, 0.18)',
   },
 };
 
 /**
- * Single Responsibility: Presentational component for rendering a structured notification card
+ * Presentational component for rendering a structured notification card
+ * No icon on the left, solid background, 3D bottom-shadow bar, Oswald font, right close button
  */
 export function ToastNotification({
   type = 'info',
@@ -64,7 +42,6 @@ export function ToastNotification({
   onClose,
 }) {
   const variant = TOAST_VARIANTS[type] || TOAST_VARIANTS.info;
-  const IconComponent = variant.Icon;
 
   const handleDismiss = () => {
     if (onClose) {
@@ -76,39 +53,36 @@ export function ToastNotification({
 
   return (
     <div
-      className={`
-        pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-2xl border p-4 shadow-xl backdrop-blur-md
-        transition-all duration-300 ease-out
-        ${variant.bg} ${variant.border}
-      `}
+      style={{
+        backgroundColor: variant.bg,
+        boxShadow: variant.shadow,
+        borderRadius: '8px',
+        padding: '12px 18px',
+        fontFamily: 'var(--font-oswald), "Oswald", sans-serif',
+      }}
+      className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 text-white transition-all duration-200 ease-out font-oswald"
       role="alert"
     >
-      <div className={`mt-0.5 flex-shrink-0 ${variant.iconColor}`}>
-        <IconComponent className="h-5 w-5" />
-      </div>
-
       <div className="flex-1 min-w-0 pr-1">
-        {title && (
-          <h4 className={`text-sm font-semibold tracking-tight ${variant.text}`}>{title}</h4>
-        )}
+        {title && <h4 className="text-sm font-semibold tracking-wide text-white">{title}</h4>}
         {message && (
           <p
-            className={`text-xs sm:text-sm leading-relaxed mt-0.5 ${
-              title ? 'opacity-90' : 'font-medium'
-            } ${variant.text}`}
+            className={`text-[15px] sm:text-[16px] leading-snug tracking-wide text-white ${
+              title ? 'opacity-95 mt-0.5' : 'font-normal'
+            }`}
           >
             {message}
           </p>
         )}
         {action && (
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-2 flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 action.onClick?.();
                 handleDismiss();
               }}
-              className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-black/10 hover:bg-black/20 dark:bg-white/10 dark:hover:bg-white/20 transition-colors"
+              className="text-xs font-semibold px-2.5 py-1 rounded bg-black/20 hover:bg-black/30 text-white transition-colors"
             >
               {action.label}
             </button>
@@ -120,9 +94,20 @@ export function ToastNotification({
         type="button"
         onClick={handleDismiss}
         aria-label="Close notification"
-        className="flex-shrink-0 -mr-1 -mt-1 p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+        className="flex-shrink-0 -mr-1 p-0.5 text-white/80 hover:text-white transition-opacity cursor-pointer focus:outline-none"
       >
-        <X className="h-4 w-4" />
+        <svg
+          className="w-4 h-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
       </button>
     </div>
   );
@@ -130,77 +115,28 @@ export function ToastNotification({
 
 /**
  * Dependency Inversion & Open-Closed: High-level toast helper facade
- * Provides a clean, type-safe API anywhere in the app without coupling
- * components to react-hot-toast implementation details.
  */
 export const showToast = {
   success(message, options = {}) {
-    return toast.custom(
-      (t) => (
-        <ToastNotification
-          t={t}
-          type="success"
-          title={options.title}
-          message={message}
-          action={options.action}
-        />
-      ),
-      { duration: options.duration || 4000, id: options.id },
-    );
+    return toast.success(message, options);
   },
 
   error(message, options = {}) {
-    return toast.custom(
-      (t) => (
-        <ToastNotification
-          t={t}
-          type="error"
-          title={options.title || 'Error'}
-          message={
-            typeof message === 'string' ? message : message?.message || 'Something went wrong'
-          }
-          action={options.action}
-        />
-      ),
-      { duration: options.duration || 5000, id: options.id },
-    );
+    const errorMsg =
+      typeof message === 'string' ? message : message?.message || 'Something went wrong';
+    return toast.error(errorMsg, options);
   },
 
   warning(message, options = {}) {
-    return toast.custom(
-      (t) => (
-        <ToastNotification
-          t={t}
-          type="warning"
-          title={options.title}
-          message={message}
-          action={options.action}
-        />
-      ),
-      { duration: options.duration || 4500, id: options.id },
-    );
+    return toast(message, { ...options, className: `warning ${options.className || ''}` });
   },
 
   info(message, options = {}) {
-    return toast.custom(
-      (t) => (
-        <ToastNotification
-          t={t}
-          type="info"
-          title={options.title}
-          message={message}
-          action={options.action}
-        />
-      ),
-      { duration: options.duration || 4000, id: options.id },
-    );
+    return toast(message, { ...options, className: `info ${options.className || ''}` });
   },
 
   loading(message, options = {}) {
-    return toast.custom(
-      (t) => <ToastNotification t={t} type="loading" title={options.title} message={message} />,
-      { duration: Infinity, id: options.id },
-    );
+    return toast.loading(message, options);
   },
 
   promise(promise, messages, options = {}) {
@@ -218,10 +154,12 @@ export const showToast = {
       {
         ...options,
         style: {
-          borderRadius: '16px',
-          background: '#1f2937',
-          color: '#f9fafb',
-          fontSize: '14px',
+          borderRadius: '8px',
+          background: TOAST_VARIANTS.info.bg,
+          boxShadow: TOAST_VARIANTS.info.shadow,
+          color: '#ffffff',
+          fontFamily: 'var(--font-oswald), "Oswald", sans-serif',
+          fontSize: '15px',
         },
       },
     );
@@ -233,18 +171,81 @@ export const showToast = {
 };
 
 /**
- * Universal Toaster container to place in root layout / provider
+ * Universal Toaster container
  */
-export function ToastProvider({ position = 'top-center', ...props }) {
+export function ToastProvider({ position = 'bottom-right', ...props }) {
   return (
     <HotToaster
       position={position}
+      gutter={14}
       toastOptions={{
-        className: 'font-sans',
         duration: 4000,
       }}
       {...props}
-    />
+    >
+      {(t) => {
+        let variantKey = 'info';
+        if (t.type === 'success' || t.className?.includes('success')) {
+          variantKey = 'success';
+        } else if (t.type === 'error' || t.className?.includes('error')) {
+          variantKey = 'error';
+        } else if (t.className?.includes('warning') || t.id?.includes('warning')) {
+          variantKey = 'warning';
+        } else if (t.type === 'loading') {
+          variantKey = 'loading';
+        }
+
+        const variant = TOAST_VARIANTS[variantKey] || TOAST_VARIANTS.info;
+
+        return (
+          <ToastBar
+            toast={t}
+            style={{
+              ...t.style,
+              background: variant.bg,
+              boxShadow: variant.shadow,
+              borderRadius: '8px',
+              padding: '12px 18px',
+              color: '#ffffff',
+              fontFamily: 'var(--font-oswald), "Oswald", sans-serif',
+              maxWidth: '420px',
+              minWidth: '280px',
+              border: 'none',
+            }}
+          >
+            {({ message }) => (
+              <div className="flex items-center justify-between w-full gap-3 font-oswald">
+                <div className="flex-1 text-white text-[15px] sm:text-[16px] font-normal leading-snug tracking-wide">
+                  {message}
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toast.dismiss(t.id);
+                  }}
+                  aria-label="Close notification"
+                  className="text-white/80 hover:text-white transition-opacity p-0.5 -mr-1 cursor-pointer focus:outline-none flex-shrink-0"
+                >
+                  <svg
+                    className="w-4 h-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+            )}
+          </ToastBar>
+        );
+      }}
+    </HotToaster>
   );
 }
 

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { userAPI } from '@/services/api';
 import { User, Mail, MapPin, Phone, Calendar } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 const EditProfile = ({ user, onCancel, onSuccess, setIsModalOpen }) => {
   const [formData, setFormData] = useState({
@@ -34,44 +35,76 @@ const EditProfile = ({ user, onCancel, onSuccess, setIsModalOpen }) => {
   const updateProfileMutation = useMutation({
     mutationFn: (updatedData) => userAPI.updateUser(user._id, updatedData),
 
-    onSuccess: (response) => {
-      console.log('Mutation onSuccess called with response:', response);
+    onMutate: async (newData) => {
+      const userId = user._id || user.id;
+      // 1. Cancel outgoing queries
+      await queryClient.cancelQueries({ queryKey: ['userProfile', userId] });
+      await queryClient.cancelQueries({ queryKey: ['user', userId] });
 
-      // Extract user data from axios response (response.data contains the API response)
-      // Axios wraps the API response in response.data
+      // 2. Snapshot previous value
+      const previousProfile = queryClient.getQueryData(['userProfile', userId]);
+
+      // 3. Optimistic user object
+      const optimisticUser = {
+        ...user,
+        ...newData,
+      };
+
+      // 4. Update query cache optimistically
+      queryClient.setQueryData(['userProfile', userId], (oldData) => ({
+        ...(oldData || {}),
+        success: true,
+        user: optimisticUser,
+      }));
+
+      // Immediately propagate to parent component so profile updates without delay
+      if (onSuccess) {
+        onSuccess(optimisticUser);
+      }
+
+      return { previousProfile, userId };
+    },
+
+    onSuccess: (response) => {
       const responseData = response?.data || response;
       const updatedUser = responseData?.user;
 
-      console.log('Extracted updatedUser:', updatedUser);
-
-      if (!updatedUser) {
-        console.error('No user data in response. Full response:', response);
-        // Close modal even if no user data
-        if (onCancel) {
-          onCancel();
+      if (updatedUser) {
+        const userId = user._id || user.id;
+        queryClient.setQueryData(['userProfile', userId], (oldData) => ({
+          ...(oldData || {}),
+          success: true,
+          user: updatedUser,
+        }));
+        if (onSuccess) {
+          onSuccess(updatedUser);
         }
-        if (setIsModalOpen) {
-          setIsModalOpen(false);
-        }
-        return;
       }
 
-      // Close the modal immediately
+      // Close modal
       if (setIsModalOpen) {
         setIsModalOpen(false);
       } else if (onCancel) {
         onCancel();
       }
-
-      // Notify parent component with updated user data
-      // handleProfileUpdate will update the cache directly, so we don't need to invalidate
-      if (onSuccess) {
-        onSuccess(updatedUser);
-      }
     },
 
-    onError: (error) => {
+    onError: (error, newData, context) => {
+      // Rollback to previous state
+      if (context?.previousProfile) {
+        queryClient.setQueryData(['userProfile', context.userId], context.previousProfile);
+        if (onSuccess && context.previousProfile.user) {
+          onSuccess(context.previousProfile.user);
+        }
+      }
       console.error('Error updating profile:', error);
+      toast.error(error?.response?.data?.message || 'Failed to update profile');
+    },
+
+    onSettled: (data, error, variables, context) => {
+      if (context?.userId) {
+        queryClient.invalidateQueries({ queryKey: ['userProfile', context.userId] });
+      }
     },
   });
 

@@ -81,6 +81,7 @@ module.exports = {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         heading: ['Outfit', 'Inter', 'system-ui', 'sans-serif'],
         damion: ['var(--font-damion)', 'cursive'],
+        oswald: ['var(--font-oswald)', 'Oswald', 'sans-serif'],
       },
       keyframes: {
         'accordion-down': {

@@ -1,15 +1,19 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
-import { courseAPI, videoAPI } from '@/services/api';
-import { BookOpen, Upload, DollarSign, Globe, Video, X } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { courseAPI } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
+import { BookOpen, Upload, DollarSign, Globe, Video } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const CreateCourse = () => {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
   const [thumbnail, setThumbnail] = useState(null);
   const [thumbnailPreview, setThumbnailPreview] = useState(null);
 
@@ -32,62 +36,220 @@ const CreateCourse = () => {
     }
   };
 
-  const onSubmit = async (data) => {
-    setIsSubmitting(true);
-    try {
-      // Prepare the course data
-      const courseData = {
-        title: data.title,
-        description: data.description,
-        category: data.category,
-        level: data.level,
-        price: parseFloat(data.price) || 0,
-        language: data.language || 'English',
-        isPublished: data.isPublished || false,
-        allowComments: data.allowComments !== false, // Default to true
-        // Add other fields as needed
-        tags: [], // Add tags if you have them
-        requirements: [], // Add requirements if you have them
-        learningOutcomes: [], // Add learning outcomes if you have them
+  const createCourseMutation = useMutation({
+    mutationFn: async ({ payload }) => {
+      const response = await courseAPI.createCourse(payload);
+      return response.data;
+    },
+    onMutate: async ({ rawData, previewThumbnail }) => {
+      // 1. Cancel outgoing queries
+      await queryClient.cancelQueries({ queryKey: ['creatorCourses'] });
+      await queryClient.cancelQueries({ queryKey: ['courses'] });
+
+      // 2. Snapshot previous queries
+      const previousCreatorCourses = queryClient.getQueriesData({ queryKey: ['creatorCourses'] });
+      const previousCatalogCourses = queryClient.getQueriesData({ queryKey: ['courses'] });
+
+      // 3. Construct optimistic course
+      const tempId = `temp-${Date.now()}`;
+      const optimisticCourse = {
+        _id: tempId,
+        title: rawData.title,
+        description: rawData.description,
+        category: rawData.category,
+        level: rawData.level,
+        price: parseFloat(rawData.price) || 0,
+        currency: 'USD',
+        isPublished: rawData.isPublished || false,
+        visibility: rawData.isPublished ? 'public' : 'private',
+        thumbnail: previewThumbnail || '/assets/web_dev_banner.png',
+        creator: user
+          ? {
+              _id: user._id || user.id,
+              firstName: user.firstName,
+              lastName: user.lastName,
+              name:
+                `${user.firstName || ''} ${user.lastName || ''}`.trim() ||
+                user.name ||
+                'Instructor',
+              email: user.email,
+              avatar: user.avatar,
+            }
+          : null,
+        enrollmentCount: 0,
+        rating: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        sections: [],
+        lecturesCount: 0,
+        duration: 0,
       };
 
-      // If using FormData for file upload
-      if (thumbnail) {
-        const formData = new FormData();
-        Object.keys(courseData).forEach((key) => {
-          if (Array.isArray(courseData[key])) {
-            formData.append(key, JSON.stringify(courseData[key]));
-          } else {
-            formData.append(key, courseData[key]);
-          }
-        });
-        formData.append('thumbnail', thumbnail);
+      // 4. Optimistically update creatorCourses queries in cache
+      queryClient.setQueriesData({ queryKey: ['creatorCourses'] }, (old) => {
+        if (!old) return old;
+        if (old?.data?.data?.data && Array.isArray(old.data.data.data)) {
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: {
+                ...old.data.data,
+                data: [optimisticCourse, ...old.data.data.data],
+                stats: {
+                  ...old.data.data.stats,
+                  totalCourses: (old.data.data.stats?.totalCourses || 0) + 1,
+                },
+              },
+            },
+          };
+        }
+        if (Array.isArray(old?.data?.data)) {
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: [optimisticCourse, ...old.data.data],
+            },
+          };
+        }
+        return old;
+      });
 
-        const response = await courseAPI.createCourse(formData);
-        toast.success('Course created successfully!');
-        router.push(`/courses/${response.data.course._id}`);
-      } else {
-        // Send as JSON if no file
-        const response = await courseAPI.createCourse(courseData);
-        toast.success('Course created successfully!');
-        router.push(`/courses/${response.data.course._id}`);
+      // 5. Optimistically update public courses catalog in cache
+      queryClient.setQueriesData({ queryKey: ['courses'] }, (old) => {
+        if (!old) return old;
+        if (old?.data?.courses && Array.isArray(old.data.courses)) {
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              courses: [optimisticCourse, ...old.data.courses],
+              total: (old.data.total || 0) + 1,
+            },
+          };
+        }
+        return old;
+      });
+
+      // Set individual course query cache so immediate navigation renders without empty state
+      queryClient.setQueryData(['course', tempId], {
+        success: true,
+        data: { course: optimisticCourse },
+        course: optimisticCourse,
+      });
+
+      return { previousCreatorCourses, previousCatalogCourses, tempId };
+    },
+    onError: (err, variables, context) => {
+      // Rollback to snapshots
+      if (context?.previousCreatorCourses) {
+        context.previousCreatorCourses.forEach(([key, val]) => queryClient.setQueryData(key, val));
       }
-    } catch (error) {
-      console.error('Course creation error:', error);
-      const errorMessage =
-        error.response?.data?.message || error.message || 'Failed to create course';
+      if (context?.previousCatalogCourses) {
+        context.previousCatalogCourses.forEach(([key, val]) => queryClient.setQueryData(key, val));
+      }
 
-      // Show specific validation errors if available
-      if (error.response?.data?.errors) {
-        const validationErrors = error.response.data.errors;
-        const errorMessages = validationErrors.map((err) => err.msg || err.message).join(', ');
+      console.error('Course creation error:', err);
+      const errorMessage = err.response?.data?.message || err.message || 'Failed to create course';
+
+      if (err.response?.data?.errors) {
+        const validationErrors = err.response.data.errors;
+        const errorMessages = validationErrors.map((e) => e.msg || e.message).join(', ');
         toast.error(`Validation Error: ${errorMessages}`);
       } else {
         toast.error(errorMessage);
       }
-    } finally {
-      setIsSubmitting(false);
+    },
+    onSuccess: (data, variables, context) => {
+      const realCourse = data?.course || data?.data?.course || data?.data;
+      const realCourseId = realCourse?._id || data?.course?._id;
+
+      if (realCourse && realCourseId) {
+        // Cache the newly created course under its server-assigned ID
+        queryClient.setQueryData(['course', realCourseId], {
+          success: true,
+          data: { course: realCourse },
+          course: realCourse,
+        });
+
+        // Replace optimistic placeholder with verified server record
+        queryClient.setQueriesData({ queryKey: ['creatorCourses'] }, (old) => {
+          if (!old?.data?.data?.data) return old;
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              data: {
+                ...old.data.data,
+                data: old.data.data.data.map((c) => (c._id === context?.tempId ? realCourse : c)),
+              },
+            },
+          };
+        });
+
+        queryClient.setQueriesData({ queryKey: ['courses'] }, (old) => {
+          if (!old?.data?.courses) return old;
+          return {
+            ...old,
+            data: {
+              ...old.data,
+              courses: old.data.courses.map((c) => (c._id === context?.tempId ? realCourse : c)),
+            },
+          };
+        });
+
+        toast.success('Course created successfully!');
+        router.push(`/courses/${realCourseId}`);
+      } else {
+        toast.success('Course created successfully!');
+        router.push('/creator/courses');
+      }
+    },
+    onSettled: () => {
+      // Background invalidation to ensure database alignment
+      queryClient.invalidateQueries({ queryKey: ['creatorCourses'] });
+      queryClient.invalidateQueries({ queryKey: ['courses'] });
+    },
+  });
+
+  const onSubmit = async (data) => {
+    // Prepare the course data
+    const courseData = {
+      title: data.title,
+      description: data.description,
+      category: data.category,
+      level: data.level,
+      price: parseFloat(data.price) || 0,
+      language: data.language || 'English',
+      isPublished: data.isPublished || false,
+      allowComments: data.allowComments !== false,
+      tags: [],
+      requirements: [],
+      learningOutcomes: [],
+    };
+
+    let payload;
+    if (thumbnail) {
+      const formData = new FormData();
+      Object.keys(courseData).forEach((key) => {
+        if (Array.isArray(courseData[key])) {
+          formData.append(key, JSON.stringify(courseData[key]));
+        } else {
+          formData.append(key, courseData[key]);
+        }
+      });
+      formData.append('thumbnail', thumbnail);
+      payload = formData;
+    } else {
+      payload = courseData;
     }
+
+    createCourseMutation.mutate({
+      payload,
+      rawData: courseData,
+      previewThumbnail: thumbnailPreview,
+    });
   };
 
   const categories = [
@@ -284,8 +446,8 @@ const CreateCourse = () => {
           >
             Cancel
           </button>
-          <button type="submit" disabled={isSubmitting} className="btn-primary">
-            {isSubmitting ? 'Creating...' : 'Create Course'}
+          <button type="submit" disabled={createCourseMutation.isPending} className="btn-primary">
+            {createCourseMutation.isPending ? 'Creating...' : 'Create Course'}
           </button>
         </div>
       </form>

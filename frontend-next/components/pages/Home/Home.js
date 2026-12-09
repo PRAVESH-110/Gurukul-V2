@@ -64,7 +64,7 @@ const Home = () => {
 
         <div className="relative z-10 w-full max-w-[1600px] mx-auto px-6 sm:px-10 lg:px-16 py-12 md:py-20 flex flex-col items-start text-left">
           <div className="inline-flex items-center px-4 py-2 rounded-full bg-white/95 backdrop-blur-md border border-white/40 text-gray-900 text-sm font-semibold mb-6 shadow-lg animate-fade-in">
-            <span>5.0</span>
+            <span>4.8</span>
             <Star className="w-4 h-4 ml-1.5 mr-2 fill-current text-yellow-500" />
             <div className="flex border rounded-full overflow-hidden px-1 mr-2">
               <Image

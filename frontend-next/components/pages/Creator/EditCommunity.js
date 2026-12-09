@@ -47,17 +47,66 @@ const EditCommunity = () => {
     },
   });
 
-  // Update community mutation
+  // Update community mutation with optimistic updates
   const updateMutation = useMutation({
     mutationFn: (data) => communityAPI.updateCommunity(communityId, data),
+    onMutate: async (updatedData) => {
+      await queryClient.cancelQueries({ queryKey: ['community', communityId] });
+      await queryClient.cancelQueries({ queryKey: ['creatorCommunities'] });
+
+      const previousCommunity = queryClient.getQueryData(['community', communityId]);
+      const previousCreatorCommunities = queryClient.getQueriesData({
+        queryKey: ['creatorCommunities'],
+      });
+
+      // Optimistically update single community query
+      queryClient.setQueryData(['community', communityId], (old) => {
+        if (!old) return old;
+        const current = old.community || old.data?.community || old;
+        return {
+          ...old,
+          community: { ...current, ...updatedData },
+          data: { ...(old.data || {}), community: { ...current, ...updatedData } },
+        };
+      });
+
+      // Optimistically update creator communities
+      queryClient.setQueriesData({ queryKey: ['creatorCommunities'] }, (old) => {
+        if (!old?.data?.data?.data) return old;
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            data: {
+              ...old.data.data,
+              data: old.data.data.data.map((c) =>
+                c._id === communityId ? { ...c, ...updatedData } : c,
+              ),
+            },
+          },
+        };
+      });
+
+      return { previousCommunity, previousCreatorCommunities };
+    },
+    onError: (error, variables, context) => {
+      if (context?.previousCommunity) {
+        queryClient.setQueryData(['community', communityId], context.previousCommunity);
+      }
+      if (context?.previousCreatorCommunities) {
+        context.previousCreatorCommunities.forEach(([key, val]) =>
+          queryClient.setQueryData(key, val),
+        );
+      }
+      toast.error(error.response?.data?.message || 'Failed to update community');
+    },
     onSuccess: () => {
       toast.success('Community updated successfully!');
-      queryClient.invalidateQueries(['community', communityId]);
-      queryClient.invalidateQueries(['creatorCommunities']);
       router.push('/manage-communities');
     },
-    onError: (error) => {
-      toast.error(error.response?.data?.message || 'Failed to update community');
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['community', communityId] });
+      queryClient.invalidateQueries({ queryKey: ['creatorCommunities'] });
     },
   });
 
