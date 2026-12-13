@@ -1,9 +1,9 @@
-const { getAllowedOrigins } = require('../config/cors');
+const { isAllowedOrigin } = require('../config/cors');
 
 const verifyAuthOrigin = (req, res, next) => {
   const origin = req.get('Origin');
   if (!origin) return next();
-  if (getAllowedOrigins().includes(origin)) return next();
+  if (isAllowedOrigin(origin)) return next();
 
   return res.status(403).json({
     success: false,

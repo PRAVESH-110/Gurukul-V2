@@ -56,8 +56,14 @@ const EnrollButton = ({ courseId, isEnrolledInitial, variant = 'sidebar' }: Enro
       setIsLoading(false);
     },
     onError: (error: unknown) => {
-      const responseError = error as { response?: { data?: { error?: { message?: string }; message?: string } } };
-      toast.error(responseError.response?.data?.error?.message || responseError.response?.data?.message || (error instanceof Error ? error.message : 'Failed to enroll'));
+      const responseError = error as {
+        response?: { data?: { error?: { message?: string }; message?: string } };
+      };
+      toast.error(
+        responseError.response?.data?.error?.message ||
+          responseError.response?.data?.message ||
+          (error instanceof Error ? error.message : 'Failed to enroll'),
+      );
       setIsLoading(false);
     },
   });

@@ -6,9 +6,17 @@ const getAllowedOrigins = () =>
     process.env.FRONTEND_URL2,
   ].filter(Boolean);
 
+// Vercel creates a new URL for each deployment. Allow only deployment URLs for
+// this project and Vercel team; keep arbitrary *.vercel.app origins blocked.
+const isGurukulVercelDeployment = (origin) =>
+  /^https:\/\/gurukul-[a-z0-9-]+-pravesh-dhakals-projects\.vercel\.app$/i.test(origin);
+
+const isAllowedOrigin = (origin, allowedOrigins = getAllowedOrigins()) =>
+  !origin || allowedOrigins.includes(origin) || isGurukulVercelDeployment(origin);
+
 const createCorsOptions = (allowedOrigins) => ({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (isAllowedOrigin(origin, allowedOrigins)) {
       return callback(null, true);
     }
 
@@ -42,4 +50,4 @@ const createCorsOptions = (allowedOrigins) => ({
   optionsSuccessStatus: 204,
 });
 
-module.exports = { getAllowedOrigins, createCorsOptions };
+module.exports = { getAllowedOrigins, isAllowedOrigin, createCorsOptions };
