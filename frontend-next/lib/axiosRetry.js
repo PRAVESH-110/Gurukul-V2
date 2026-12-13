@@ -1,5 +1,3 @@
-import axios from 'axios';
-
 /**
  * Wrapper for axios calls to add retry logic for SSR.
  * @param {Function} fn - Function that returns a Promise (the axios call)

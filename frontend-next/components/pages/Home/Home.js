@@ -51,13 +51,13 @@ const Home = () => {
       <section className="relative w-full min-h-[460px] max-h-[100vh] py-16 md:py-24 flex items-center justify-center overflow-hidden">
         {/* Next.js optimized high-quality background Image */}
         <Image
-          src="/hero-woman.jpg"
+          src="/hero-woman.png"
           alt="Gurukul learning and earning"
           fill
           priority
           quality={100}
           sizes="100vw"
-          className="object-cover object-center pointer-events-none select-none"
+          className="object-cover object-top pointer-events-none select-none"
         />
         {/* Subtle dark gradient overlay to ensure text contrast while keeping background clean */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/75" />
