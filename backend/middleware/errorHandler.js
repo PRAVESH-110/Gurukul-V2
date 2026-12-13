@@ -82,6 +82,14 @@ const errorHandler = (err, req, res, _next) => {
     }
   }
 
+  // Keep implementation details in logs, while giving clients one consistent
+  // message for unexpected server failures.
+  if (error.statusCode >= 500) {
+    error.statusCode = 500;
+    error.message = "It's not you, it's us. Please try again later.";
+    error.errorCode = 'INTERNAL_SERVER_ERROR';
+  }
+
   // Send error response
   res.status(error.statusCode).json({
     success: false,

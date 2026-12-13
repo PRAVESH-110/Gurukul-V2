@@ -126,7 +126,10 @@ userSchema.virtual('isLocked').get(function () {
 userSchema.methods.comparePassword = async function (candidatePassword) {
   // If account is locked, don't allow login
   if (this.isLocked) {
-    throw new Error('Account is temporarily locked. Please try again later.');
+    const error = new Error('Account is temporarily locked. Please try again later.');
+    error.statusCode = 401;
+    error.errorCode = 'ACCOUNT_LOCKED';
+    throw error;
   }
 
   const isMatch = await bcrypt.compare(candidatePassword, this.password);

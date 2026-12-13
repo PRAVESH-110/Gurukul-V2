@@ -1,105 +1,50 @@
-const nodemailer = require('nodemailer');
-const { google } = require('googleapis');
-const ejs = require('ejs');
-const path = require('path');
-const fs = require('fs');
-
-// Create a transporter using Gmail (supports standard App Password or OAuth2)
-const createTransporter = async () => {
-  // 1. Standard Gmail SMTP via App Password (simplest & standard production setup)
-  if (process.env.EMAIL_PASSWORD) {
-    return nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: process.env.EMAIL_USERNAME,
-        pass: process.env.EMAIL_PASSWORD,
-      },
-    });
-  }
-
-  // 2. OAuth2 Gmail configuration
-  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_REFRESH_TOKEN) {
-    const oauth2Client = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET,
-      'https://developers.google.com/oauthplayground',
-    );
-
-    oauth2Client.setCredentials({
-      refresh_token: process.env.GOOGLE_REFRESH_TOKEN,
-    });
-
-    const accessToken = await new Promise((resolve, reject) => {
-      oauth2Client.getAccessToken((err, token) => {
-        if (err) {
-          reject(new Error('Failed to create access token: ' + err.message));
-        }
-        resolve(token);
-      });
-    });
-
-    return nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        type: 'OAuth2',
-        user: process.env.EMAIL_USERNAME,
-        accessToken,
-        clientId: process.env.GOOGLE_CLIENT_ID,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        refreshToken: process.env.GOOGLE_REFRESH_TOKEN,
-      },
-    });
-  }
-
-  throw new Error(
-    'No Gmail configuration found. Please set EMAIL_USERNAME and EMAIL_PASSWORD (or GOOGLE_CLIENT_ID & GOOGLE_REFRESH_TOKEN) in backend/.env',
-  );
-};
-
-// Render email template (helper for templated emails)
-const _renderTemplate = async (templateName, data) => {
-  try {
-    const templatePath = path.join(__dirname, '..', 'views', 'emails', `${templateName}.ejs`);
-    const template = fs.readFileSync(templatePath, 'utf-8');
-    return ejs.render(template, data);
-  } catch (error) {
-    console.error('Error rendering email template:', error);
-    throw new Error('Failed to render email template', { cause: error });
-  }
-};
-
-// Send email
 const sendEmail = async (options) => {
-  try {
-    // If no email credentials configured at all in development, log the email content
-    const hasCredentials =
-      process.env.EMAIL_PASSWORD ||
-      (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_REFRESH_TOKEN);
+  const apiKey = process.env.RESEND_API_KEY;
 
-    if (!hasCredentials) {
-      console.log('⚠️ [DEV MODE] No EMAIL_PASSWORD configured. Simulating email send:', {
+  if (!apiKey) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('[DEV MODE] RESEND_API_KEY is not configured; email was not sent.', {
         to: options.to,
         subject: options.subject,
-        html: options.html,
       });
-      return { message: 'Email logged in dev mode (missing EMAIL_PASSWORD)', simulated: true };
+      return { message: 'Email skipped in development (missing RESEND_API_KEY)', simulated: true };
+    }
+    throw new Error('Email service is not configured');
+  }
+
+  // Resend's shared test sender is valid only for testing to the account owner.
+  // Production senders should be explicitly configured after domain verification.
+  const fromAddress = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev';
+  const fromName = process.env.EMAIL_FROM_NAME || 'Gurukul Platform';
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromAddress}>`,
+        to: Array.isArray(options.to) ? options.to : [options.to],
+        subject: options.subject,
+        html: options.html,
+        ...(options.text && { text: options.text }),
+        ...(options.replyTo && { reply_to: options.replyTo }),
+      }),
+    });
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(result.message || 'Email provider rejected the request');
+      error.statusCode = response.status;
+      throw error;
     }
 
-    const transporter = await createTransporter();
-
-    const mailOptions = {
-      from: `"${process.env.EMAIL_FROM_NAME || 'Gurukul Platform'}" <${process.env.EMAIL_FROM || process.env.EMAIL_USERNAME}>`,
-      to: options.to,
-      subject: options.subject,
-      html: options.html,
-      attachments: options.attachments,
-    };
-
-    const info = await transporter.sendMail(mailOptions);
-    console.log('Message sent: %s', info.messageId);
-    return { message: 'Email sent successfully', messageId: info.messageId };
+    console.log('Email sent:', result.id);
+    return { message: 'Email sent successfully', messageId: result.id };
   } catch (error) {
-    console.error('Error sending email:', error);
+    console.error('Resend email delivery failed:', error.message);
     throw new Error('Failed to send email', { cause: error });
   }
 };

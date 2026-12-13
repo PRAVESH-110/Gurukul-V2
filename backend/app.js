@@ -49,6 +49,13 @@ const authLimiter = rateLimit({
 });
 app.use('/api/auth', authLimiter);
 
+// Razorpay signs the exact bytes it sends; preserve the raw body for verification.
+app.post(
+  '/api/payments/razorpay/webhook',
+  express.raw({ type: 'application/json' }),
+  require('./services/razorpay.service').webhook,
+);
+
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 

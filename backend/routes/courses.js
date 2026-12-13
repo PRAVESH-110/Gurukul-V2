@@ -15,6 +15,7 @@ const {
   handleUploadErrors,
 } = require('../middleware');
 const { uploadToImageKit } = require('../utils');
+const razorpayPayments = require('../services/razorpay.service');
 
 const router = express.Router();
 
@@ -458,9 +459,22 @@ const enrollInCourse = async (req, res, next) => {
     // Check if already enrolled in Enrollment collection or legacy array
     const existingEnrollment = await Enrollment.findOne({ course: course._id, user: req.user._id });
     if (existingEnrollment || course.isEnrolled(req.user._id)) {
-      return res.status(400).json({
+      return res.status(409).json({
         success: false,
+        error: { code: 'ALREADY_ENROLLED', message: 'You are already enrolled in this course' },
         message: 'You are already enrolled in this course',
+      });
+    }
+
+    const isPaidCourse = course.isFree === false && Number(course.price) > 0;
+    if (isPaidCourse) {
+      return res.status(402).json({
+        success: false,
+        error: {
+          code: 'PAYMENT_REQUIRED',
+          message: 'Payment is required to enroll in this course',
+        },
+        message: 'Payment is required to enroll in this course',
       });
     }
 
@@ -519,6 +533,14 @@ const enrollInCourse = async (req, res, next) => {
     next(error);
   }
 };
+
+router.post('/:courseId/payment/order', protect, validateObjectId, razorpayPayments.createOrder);
+router.post(
+  '/:courseId/payment/verify',
+  protect,
+  validateObjectId,
+  razorpayPayments.verifyCheckout,
+);
 
 // @desc    Unenroll from course
 // @route   DELETE /api/courses/:id/unenroll
