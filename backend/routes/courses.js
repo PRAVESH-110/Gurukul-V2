@@ -534,11 +534,16 @@ const enrollInCourse = async (req, res, next) => {
   }
 };
 
-router.post('/:courseId/payment/order', protect, validateObjectId, razorpayPayments.createOrder);
+router.post(
+  '/:courseId/payment/order',
+  protect,
+  validateObjectId('courseId'),
+  razorpayPayments.createOrder,
+);
 router.post(
   '/:courseId/payment/verify',
   protect,
-  validateObjectId,
+  validateObjectId('courseId'),
   razorpayPayments.verifyCheckout,
 );
 

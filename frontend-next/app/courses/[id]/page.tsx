@@ -167,6 +167,7 @@ export default async function CourseDetailPage(props: PageProps) {
                   {/* Client island */}
                   <EnrollButton
                     courseId={course._id}
+                    isPaid={Number(course.price) > 0}
                     isEnrolledInitial={course.isEnrolled || false}
                     variant="mobile"
                   />
@@ -279,6 +280,7 @@ export default async function CourseDetailPage(props: PageProps) {
                     {/* Client island */}
                     <EnrollButton
                       courseId={course._id}
+                      isPaid={Number(course.price) > 0}
                       isEnrolledInitial={course.isEnrolled || false}
                       variant="sidebar"
                     />
