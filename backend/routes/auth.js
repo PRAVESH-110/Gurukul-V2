@@ -70,9 +70,9 @@ const register = async (req, res, next) => {
     // Email delivery is best-effort and must not delay or fail account creation.
     const verificationUrl = `${process.env.CLIENT_URL}/verify-email?token=${user.verificationToken}`;
     sendEmail({
-        to: user.email,
-        subject: 'Verify Your Email - Gurukul Platform',
-        html: `
+      to: user.email,
+      subject: 'Verify Your Email - Gurukul Platform',
+      html: `
           <h2>Welcome to Gurukul Platform!</h2>
           <p>Please verify your email by clicking the link below:</p>
           <a href="${verificationUrl}" style="display: inline-block; padding: 10px 20px; background: #4CAF50; color: white; text-decoration: none; border-radius: 5px;">
@@ -82,23 +82,18 @@ const register = async (req, res, next) => {
           <p>${verificationUrl}</p>
           <p>This link will expire in 24 hours.</p>
         `,
-      }).catch((emailError) => {
-        // Keep delivery diagnostics in server logs; account creation and the
-        // client response are independent of the email provider.
-        console.error('Error sending verification email:', emailError.message);
-      });
+    }).catch((emailError) => {
+      // Keep delivery diagnostics in server logs; account creation and the
+      // client response are independent of the email provider.
+      console.error('Error sending verification email:', emailError.message);
+    });
 
     // Remove sensitive data before sending response
     user.password = undefined;
     user.verificationToken = undefined;
     user.verificationExpires = undefined;
 
-    await sendTokenResponse(
-      user,
-      201,
-      res,
-      'Registration successful!',
-    );
+    await sendTokenResponse(user, 201, res, 'Registration successful!');
   } catch (error) {
     next(error);
   }
